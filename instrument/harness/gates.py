@@ -552,7 +552,7 @@ def main() -> int:
         "missing": missing,
         "manifest": "evidence_manifest.json",
         "manifest_files": len(scan["files"]),
-        "hidden_content_leaks": scan["hidden_leaks"],
+        "hidden_content_leaks": scan["hidden_content_leaks"],
     }
     summary["ok"] = all(summary["acceptance_gates"].values())
     write_json(out_root / "gates_results.json", summary)
