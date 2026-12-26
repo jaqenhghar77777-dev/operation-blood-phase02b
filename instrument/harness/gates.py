@@ -246,7 +246,7 @@ def sandbox_protocol_tests(cfg: dict, tools_dir: Path, docker_image: str,
         "old_runner_stdout": old_rec["stdout"],
         "old_runner_stderr": old_rec["stderr"],
         "old_runner_timed_out": old_rec["timed_out"],
-        "old_runner_stdin_bytes": old_rec["stdin_bytes"],
+        "old_runner_stdin_bytes": len(stdin_value),
         "old_reproduced_empty_stdout": bool(
             old_rec["returncode"] == 0 and old_rec["stdout"] == "" and not old_rec["timed_out"]),
         "new_runner_returncode": new_rec["returncode"],
