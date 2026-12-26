@@ -1,0 +1,38 @@
+{
+  "estimator": "ceil(utf8_bytes / 4); approximate, not model-native tokenizer",
+  "packs": {
+    "python": {
+      "path": "/root/labs/operation-blood-001/phase02/docs/python_reference.md",
+      "sources": "lab-curated from Python 3.13 docs (docs.python.org/3.13)",
+      "bytes": 2995,
+      "chars": 2995,
+      "lines": 84,
+      "estimated_tokens": 749,
+      "sha256": "6605ea123176041de92ca927e4fee8d74eeadd8f9d5b5862a5f683ff8f1a9916"
+    },
+    "rust": {
+      "path": "/root/labs/operation-blood-001/phase02/docs/rust_reference.md",
+      "sources": "lab-curated from Rust 1.100 std docs (doc.rust-lang.org)",
+      "bytes": 3147,
+      "chars": 3147,
+      "lines": 67,
+      "estimated_tokens": 787,
+      "sha256": "fa729e876839730c9c7a8307db228c383db81134bb42b81350013f8525ad3f6c"
+    },
+    "blood": {
+      "path": "/root/labs/operation-blood-001/phase02/docs/blood_reference.md",
+      "sources": "official anomalyco/blood v0.0.23 skills/blood/SKILL.md + provenance header",
+      "bytes": 18281,
+      "chars": 18279,
+      "lines": 223,
+      "estimated_tokens": 4571,
+      "sha256": "0a9876b202e84a6c63f63d75913b779050fde578d5f259fa7d6654e4f183a719"
+    }
+  },
+  "task_spec": {
+    "path": "/root/labs/operation-blood-001/phase02/specs/task_spec.md",
+    "bytes": 5073,
+    "estimated_tokens": 1269,
+    "sha256": "c80513b7d6e73d48297592f89d62583c48078390a192fa1e2d52b6339c04d3eb"
+  }
+}

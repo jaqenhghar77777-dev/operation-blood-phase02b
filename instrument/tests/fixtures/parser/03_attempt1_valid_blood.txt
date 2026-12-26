@@ -1,0 +1,138 @@
+```package.blood
+Package { name: "solution" }
+```
+
+```main.blood
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?;
+    let lines = input.lines();
+    let agents = Map.new<str, Agent>();
+    let requests = Map.new<str, Request>();
+    for line in lines {
+        let t = line.trim();
+        if t.len() == 0 { continue; }
+        let tokens = t.split(" ");
+        if tokens.len() == 0 { continue; }
+        let cmd = tokens.get(0)?;
+        if cmd != "INIT" && cmd != "FUND" && cmd != "SUBMIT" && cmd != "RETRY" && cmd != "STATUS" {
+            std.sys.Stdio.write_out("ERROR unknown_command")?;
+            continue;
+        }
+        if cmd == "INIT" {
+            if tokens.len() != 3 { std.sys.Stdio.write_out("ERROR invalid")?; continue; }
+            let id = tokens.get(1)?;
+            let budget = tokens.get(2)?;
+            if !is_id(id) || !is_int_range(budget, 1, 1000000000) { std.sys.Stdio.write_out("ERROR invalid")?; continue; }
+            if agents.contains(id) { std.sys.Stdio.write_out("ERROR agent_exists")?; continue; }
+            agents.insert(move id, Agent { remaining: parse_u64(budget)?, spent: 0 })?;
+            std.sys.Stdio.write_out("OK")?;
+        } else if cmd == "FUND" {
+            if tokens.len() != 3 { std.sys.Stdio.write_out("ERROR invalid")?; continue; }
+            let id = tokens.get(1)?;
+            let amount = tokens.get(2)?;
+            if !is_id(id) || !is_int_range(amount, 1, 1000000000) { std.sys.Stdio.write_out("ERROR invalid")?; continue; }
+            let opt = agents.lookup(id);
+            if opt is .None { std.sys.Stdio.write_out("ERROR unknown_agent")?; continue; }
+            let a = opt.unwrap();
+            let new_rem = a.remaining + parse_u64(amount)?;
+            a.remaining = new_rem;
+            agents.insert(move id, a)?;
+            std.sys.Stdio.write_out("OK " + new_rem.show())?;
+        } else if cmd == "SUBMIT" {
+            if tokens.len() != 4 { std.sys.Stdio.write_out("ERROR invalid")?; continue; }
+            let rid = tokens.get(1)?;
+            let aid = tokens.get(2)?;
+            let cost = tokens.get(3)?;
+            if !is_id(rid) || !is_id(aid) || !is_int_range(cost, 1, 1000000000) { std.sys.Stdio.write_out("ERROR invalid")?; continue; }
+            if requests.contains(rid) { std.sys.Stdio.write_out("DUPLICATE")?; continue; }
+            let opt = agents.lookup(aid);
+            if opt is .None { std.sys.Stdio.write_out("ERROR unknown_agent")?; continue; }
+            let a = opt.unwrap();
+            if parse_u64(cost)? > a.remaining {
+                requests.insert(move rid, Request { agent: aid, attempts: 0, status: "DENIED" })?;
+                std.sys.Stdio.write_out("BUDGET_DENIED")?;
+                continue;
+            }
+            let new_rem = a.remaining - parse_u64(cost)?;
+            a.remaining = new_rem;
+            a.spent = a.spent + parse_u64(cost)?;
+            agents.insert(move aid, a)?;
+            requests.insert(move rid, Request { agent: aid, attempts: 1, status: "APPROVED" })?;
+            std.sys.Stdio.write_out("APPROVED " + new_rem.show() + " 1")?;
+        } else if cmd == "RETRY" {
+            if tokens.len() != 3 { std.sys.Stdio.write_out("ERROR invalid")?; continue; }
+            let rid = tokens.get(1)?;
+            let cost = tokens.get(2)?;
+            if !is_id(rid) || !is_int_range(cost, 1, 1000000000) { std.sys.Stdio.write_out("ERROR invalid")?; continue; }
+            let opt = requests.lookup(rid);
+            if opt is .None { std.sys.Stdio.write_out("ERROR unknown_request")?; continue; }
+            let r = opt.unwrap();
+            if r.attempts >= 3 { std.sys.Stdio.write_out("RETRY_LIMIT")?; continue; }
+            let aopt = agents.lookup(r.agent);
+            if aopt is .None { std.sys.Stdio.write_out("ERROR unknown_agent")?; continue; }
+            let a = aopt.unwrap();
+            if parse_u64(cost)? > a.remaining { std.sys.Stdio.write_out("BUDGET_DENIED")?; continue; }
+            let new_rem = a.remaining - parse_u64(cost)?;
+            a.remaining = new_rem;
+            a.spent = a.spent + parse_u64(cost)?;
+            agents.insert(move r.agent, a)?;
+            let new_attempts = r.attempts + 1;
+            r.attempts = new_attempts;
+            requests.insert(move rid, r)?;
+            std.sys.Stdio.write_out("APPROVED " + new_rem.show() + " " + new_attempts.show())?;
+        } else if cmd == "STATUS" {
+            if tokens.len() != 2 { std.sys.Stdio.write_out("ERROR invalid")?; continue; }
+            let id = tokens.get(1)?;
+            if !is_id(id) { std.sys.Stdio.write_out("ERROR invalid")?; continue; }
+            let opt = agents.lookup(id);
+            if opt is .None { std.sys.Stdio.write_out("ERROR unknown_agent")?; continue; }
+            let a = opt.unwrap();
+            let total_attempts = 0;
+            let rec_count = 0;
+            requests.for_each((k, v) => {
+                if v.agent == id {
+                    total_attempts += v.attempts;
+                    rec_count += 1;
+                }
+            });
+            std.sys.Stdio.write_out("STATUS " + a.remaining.show() + " " + a.spent.show() + " " + total_attempts.show() + " " + rec_count.show())?;
+        }
+    }
+}
+
+fn is_id(s: str) -> bool {
+    if s.len() == 0 { return false; }
+    for c in s.chars() {
+        if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-') { return false; }
+    }
+    true
+}
+
+fn is_int_range(s: str, lo: u64, hi: u64) -> bool {
+    if s.len() == 0 { return false; }
+    for c in s.chars() {
+        if c < '0' || c > '9' { return false; }
+    }
+    let v = parse_u64(s)?;
+    v >= lo && v <= hi
+}
+
+fn parse_u64(s: str) -> u64 {
+    let mut v: u64 = 0;
+    for c in s.chars() {
+        v = v * 10 + (c - '0');
+    }
+    v
+}
+
+struct Agent {
+    remaining: u64,
+    spent: u64
+}
+
+struct Request {
+    agent: str,
+    attempts: u64,
+    status: str
+}
+```

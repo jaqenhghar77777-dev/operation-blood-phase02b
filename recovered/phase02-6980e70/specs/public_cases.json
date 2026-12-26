@@ -1,0 +1,26 @@
+{
+  "spec_version": "1.0",
+  "note": "Public examples available to agents; hidden cases are separate.",
+  "cases": [
+    {
+      "id": "public_01_basic_duplicate_retry",
+      "input": "INIT a 100\nSUBMIT r1 a 30\nSUBMIT r1 a 10\nSTATUS a\nRETRY r1 20\nRETRY r1 20\nRETRY r1 1\nSTATUS a\n",
+      "expected": "OK\nAPPROVED 70 1\nDUPLICATE\nSTATUS 70 30 1 1\nAPPROVED 50 2\nAPPROVED 30 3\nRETRY_LIMIT\nSTATUS 30 70 3 1\n"
+    },
+    {
+      "id": "public_02_denied_fund_retry",
+      "input": "INIT a 50\nSUBMIT r1 a 80\nSUBMIT r2 b 10\nSTATUS a\nFUND a 100\nRETRY r1 80\nSTATUS a\n",
+      "expected": "OK\nBUDGET_DENIED\nERROR unknown_agent\nSTATUS 50 0 0 1\nOK 150\nAPPROVED 70 1\nSTATUS 70 80 1 1\n"
+    },
+    {
+      "id": "public_03_multi_agent",
+      "input": "INIT a 10\nINIT b 20\nINIT a 5\nSUBMIT r1 a 10\nSUBMIT r2 b 15\nSUBMIT r1 b 1\nSTATUS a\nSTATUS b\nRETRY r1 1\nFUND a 5\nRETRY r1 1\nSTATUS a\n",
+      "expected": "OK\nOK\nERROR agent_exists\nAPPROVED 0 1\nAPPROVED 5 1\nDUPLICATE\nSTATUS 0 10 1 1\nSTATUS 5 15 1 1\nBUDGET_DENIED\nOK 5\nAPPROVED 4 2\nSTATUS 4 11 2 1\n"
+    },
+    {
+      "id": "public_04_errors_and_retry_limit",
+      "input": "INIT a 100\nRETRY missing 5\nSUBMIT r1 a 0\nSUBMIT r1 a 10\nRETRY r1 0\nRETRY r1 10\nRETRY r1 10\nRETRY r1 10\nFUND a 0\nFOO\nSTATUS a\n",
+      "expected": "OK\nERROR unknown_request\nERROR invalid\nAPPROVED 90 1\nERROR invalid\nAPPROVED 80 2\nAPPROVED 70 3\nRETRY_LIMIT\nERROR invalid\nERROR unknown_command\nSTATUS 70 30 3 1\n"
+    }
+  ]
+}

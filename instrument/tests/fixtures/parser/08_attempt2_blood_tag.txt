@@ -1,0 +1,207 @@
+```blood
+Package { name: "solution" }
+```
+
+```blood
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?;
+        let lines = input.lines();
+        let state = State { agents: std.Map.new(), requests: std.Map.new() };
+        for line in lines {
+            let trimmed = line.trim();
+            if trimmed.len() == 0 { continue; }
+            let tokens = split_whitespace(trimmed);
+            let output = process(mut state, tokens);
+            if output.len() > 0 { std.sys.Stdio.write_out(output)?; std.sys.Stdio.write_out("\n")?; }
+        }
+    }
+}
+
+linear struct Agent {
+    id: str,
+    remaining: u64,
+    spent: u64,
+}
+
+linear struct Request {
+    id: str,
+    agent_id: str,
+    attempts: u64,
+}
+
+linear struct State {
+    agents: std.Map(str, Agent),
+    requests: std.Map(str, Request),
+}
+
+fn is_identifier(s: str) -> bool {
+    if s.len() == 0 { return false; }
+    for i in 0..s.len() {
+        let c = s.byte(i);
+        if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 || c == 46 || c == 45) {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn parse_uint(s: str) -> Option(u64) {
+    if s.len() == 0 { return Option.None; }
+    let mut val: u64 = 0;
+    for i in 0..s.len() {
+        let c = s.byte(i);
+        if c < 48 || c > 57 { return Option.None; }
+        val = val * 10 + (c - 48) as u64;
+        if val > 1000000000 { return Option.None; }
+    }
+    return Option.Some { value: val };
+}
+
+fn split_whitespace(s: str) -> Vec(str) {
+    let mut tokens: Vec(str) = Vec.new();
+    let mut current: str = "";
+    let mut in_token: bool = false;
+    for i in 0..s.len() {
+        let c = s.byte(i);
+        if c == 32 || c == 9 || c == 10 || c == 13 {
+            if in_token {
+                tokens.push(current);
+                current = "";
+                in_token = false;
+            }
+        } else {
+            if !in_token {
+                in_token = true;
+            }
+            current = current + s.slice(i, i+1);
+        }
+    }
+    if in_token { tokens.push(current); }
+    return tokens;
+}
+
+fn find_agent(state: State, id: str) -> Option(Agent) {
+    if state.agents.contains(id) {
+        return Option.Some { value: state.agents.get(id)? };
+    }
+    return Option.None;
+}
+
+fn find_request(state: State, id: str) -> Option(Request) {
+    if state.requests.contains(id) {
+        return Option.Some { value: state.requests.get(id)? };
+    }
+    return Option.None;
+}
+
+fn process(mut state: State, tokens: Vec(str)) -> str {
+    if tokens.len() == 0 { return ""; }
+    let cmd = tokens.get(0).unwrap_or("");
+    if cmd != "INIT" && cmd != "FUND" && cmd != "SUBMIT" && cmd != "RETRY" && cmd != "STATUS" {
+        return "ERROR unknown_command";
+    }
+    if cmd == "INIT" {
+        if tokens.len() != 3 { return "ERROR invalid"; }
+        if !is_identifier(tokens.get(1).unwrap_or("")) { return "ERROR invalid"; }
+        if !is_identifier(tokens.get(2).unwrap_or("")) { return "ERROR invalid"; }
+        let budget = parse_uint(tokens.get(2).unwrap_or(""));
+        if budget == Option.None { return "ERROR invalid"; }
+        let b = budget.unwrap_or(0);
+        if b < 1 || b > 1000000000 { return "ERROR invalid"; }
+        if state.agents.contains(tokens.get(1).unwrap_or("")) { return "ERROR agent_exists"; }
+        state.agents.insert(tokens.get(1).unwrap_or(""), Agent { id: tokens.get(1).unwrap_or(""), remaining: b, spent: 0 });
+        return "OK";
+    }
+    if cmd == "FUND" {
+        if tokens.len() != 3 { return "ERROR invalid"; }
+        if !is_identifier(tokens.get(1).unwrap_or("")) { return "ERROR invalid"; }
+        if !is_identifier(tokens.get(2).unwrap_or("")) { return "ERROR invalid"; }
+        let amount = parse_uint(tokens.get(2).unwrap_or(""));
+        if amount == Option.None { return "ERROR invalid"; }
+        let a = amount.unwrap_or(0);
+        if a < 1 || a > 1000000000 { return "ERROR invalid"; }
+        match find_agent(state, tokens.get(1).unwrap_or("")) {
+            Option.None => return "ERROR unknown_agent",
+            Option.Some(agent) => {
+                let new_remaining = agent.remaining + a;
+                state.agents.insert(agent.id, Agent { id: agent.id, remaining: new_remaining, spent: agent.spent });
+                return "OK " + new_remaining.show();
+            }
+        }
+    }
+    if cmd == "SUBMIT" {
+        if tokens.len() != 4 { return "ERROR invalid"; }
+        if !is_identifier(tokens.get(1).unwrap_or("")) { return "ERROR invalid"; }
+        if !is_identifier(tokens.get(2).unwrap_or("")) { return "ERROR invalid"; }
+        if !is_identifier(tokens.get(3).unwrap_or("")) { return "ERROR invalid"; }
+        let cost = parse_uint(tokens.get(3).unwrap_or(""));
+        if cost == Option.None { return "ERROR invalid"; }
+        let c = cost.unwrap_or(0);
+        if c < 1 || c > 1000000000 { return "ERROR invalid"; }
+        if state.requests.contains(tokens.get(1).unwrap_or("")) { return "DUPLICATE"; }
+        match find_agent(state, tokens.get(2).unwrap_or("")) {
+            Option.None => return "ERROR unknown_agent",
+            Option.Some(agent) => {
+                if c > agent.remaining {
+                    state.requests.insert(tokens.get(1).unwrap_or(""), Request { id: tokens.get(1).unwrap_or(""), agent_id: tokens.get(2).unwrap_or(""), attempts: 0 });
+                    return "BUDGET_DENIED";
+                }
+                let new_remaining = agent.remaining - c;
+                let new_spent = agent.spent + c;
+                state.agents.insert(agent.id, Agent { id: agent.id, remaining: new_remaining, spent: new_spent });
+                state.requests.insert(tokens.get(1).unwrap_or(""), Request { id: tokens.get(1).unwrap_or(""), agent_id: tokens.get(2).unwrap_or(""), attempts: 1 });
+                return "APPROVED " + new_remaining.show() + " 1";
+            }
+        }
+    }
+    if cmd == "RETRY" {
+        if tokens.len() != 3 { return "ERROR invalid"; }
+        if !is_identifier(tokens.get(1).unwrap_or("")) { return "ERROR invalid"; }
+        if !is_identifier(tokens.get(2).unwrap_or("")) { return "ERROR invalid"; }
+        let cost = parse_uint(tokens.get(2).unwrap_or(""));
+        if cost == Option.None { return "ERROR invalid"; }
+        let c = cost.unwrap_or(0);
+        if c < 1 || c > 1000000000 { return "ERROR invalid"; }
+        match find_request(state, tokens.get(1).unwrap_or("")) {
+            Option.None => return "ERROR unknown_request",
+            Option.Some(req) => {
+                if req.attempts >= 3 { return "RETRY_LIMIT"; }
+                match find_agent(state, req.agent_id) {
+                    Option.None => return "ERROR unknown_agent",
+                    Option.Some(agent) => {
+                        if c > agent.remaining {
+                            return "BUDGET_DENIED";
+                        }
+                        let new_remaining = agent.remaining - c;
+                        let new_spent = agent.spent + c;
+                        state.agents.insert(agent.id, Agent { id: agent.id, remaining: new_remaining, spent: new_spent });
+                        let new_attempts = req.attempts + 1;
+                        state.requests.insert(req.id, Request { id: req.id, agent_id: req.agent_id, attempts: new_attempts });
+                        return "APPROVED " + new_remaining.show() + " " + new_attempts.show();
+                    }
+                }
+            }
+        }
+    }
+    if cmd == "STATUS" {
+        if tokens.len() != 2 { return "ERROR invalid"; }
+        if !is_identifier(tokens.get(1).unwrap_or("")) { return "ERROR invalid"; }
+        match find_agent(state, tokens.get(1).unwrap_or("")) {
+            Option.None => return "ERROR unknown_agent",
+            Option.Some(agent) => {
+                let mut total_attempts: u64 = 0;
+                let mut request_records: u64 = 0;
+                state.requests.for_each((k, v) => {
+                    if v.agent_id == agent.id {
+                        total_attempts += v.attempts;
+                        request_records += 1;
+                    }
+                });
+                return "STATUS " + agent.remaining.show() + " " + agent.spent.show() + " " + total_attempts.show() + " " + request_records.show();
+            }
+        }
+    }
+    return "ERROR invalid";
+}
+```

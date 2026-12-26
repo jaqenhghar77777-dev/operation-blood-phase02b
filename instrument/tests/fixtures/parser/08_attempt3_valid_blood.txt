@@ -1,0 +1,6 @@
+```package.blood
+Package { name: "solution" }
+```
+```main.blood
+pub fn main() -> u8 { }
+```

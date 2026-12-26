@@ -1,0 +1,37 @@
+{
+  "seed": 20261226,
+  "purpose": "minimal corrected pilot: one model, one task, three languages",
+  "total_sessions": 3,
+  "max_attempts_per_session": 3,
+  "max_inference_requests": 9,
+  "status": "NOT_LAUNCHED",
+  "trials": [
+    {
+      "session_id": "flint-1.1__python__pilot",
+      "model": "flint-1.1",
+      "language": "python",
+      "repetition": 1,
+      "max_attempts": 3,
+      "order": 1,
+      "trial_seed": 2026122601
+    },
+    {
+      "session_id": "flint-1.1__rust__pilot",
+      "model": "flint-1.1",
+      "language": "rust",
+      "repetition": 1,
+      "max_attempts": 3,
+      "order": 2,
+      "trial_seed": 2026122602
+    },
+    {
+      "session_id": "flint-1.1__blood__pilot",
+      "model": "flint-1.1",
+      "language": "blood",
+      "repetition": 1,
+      "max_attempts": 3,
+      "order": 3,
+      "trial_seed": 2026122603
+    }
+  ]
+}

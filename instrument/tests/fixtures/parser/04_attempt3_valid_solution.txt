@@ -1,0 +1,158 @@
+```solution.py
+import sys
+import re
+
+ASCII_WS = " \t\n\r\v\f"
+_WS_RE = re.compile(r"[ \t\n\r\v\f]+")
+ID_RE = re.compile(r"[A-Za-z0-9_.-]+")
+KNOWN = {"INIT", "FUND", "SUBMIT", "RETRY", "STATUS"}
+DIGITS = frozenset("0123456789")
+MAXV = 1000000000
+
+
+def tokenize(line):
+    s = line.strip(ASCII_WS)
+    if not s:
+        return []
+    return [t for t in _WS_RE.split(s) if t]
+
+
+def valid_id(tok):
+    return ID_RE.fullmatch(tok) is not None
+
+
+def parse_int(tok, lo, hi):
+    if not tok:
+        return None
+    for ch in tok:
+        if ch not in DIGITS:
+            return None
+    n = int(tok)
+    if n < lo or n > hi:
+        return None
+    return n
+
+
+def main():
+    data = sys.stdin.read()
+    out = []
+    agents = {}
+    requests = {}
+    for line in data.splitlines():
+        toks = tokenize(line)
+        if not toks:
+            continue
+        cmd = toks[0]
+        if cmd not in KNOWN:
+            out.append("ERROR unknown_command")
+            continue
+
+        if cmd == "INIT":
+            if len(toks) != 3 or not valid_id(toks[1]):
+                out.append("ERROR invalid")
+                continue
+            budget = parse_int(toks[2], 1, MAXV)
+            if budget is None:
+                out.append("ERROR invalid")
+                continue
+            aid = toks[1]
+            if aid in agents:
+                out.append("ERROR agent_exists")
+            else:
+                agents[aid] = [budget, 0, 0, 0]
+                out.append("OK")
+
+        elif cmd == "FUND":
+            if len(toks) != 3 or not valid_id(toks[1]):
+                out.append("ERROR invalid")
+                continue
+            amount = parse_int(toks[2], 1, MAXV)
+            if amount is None:
+                out.append("ERROR invalid")
+                continue
+            aid = toks[1]
+            if aid not in agents:
+                out.append("ERROR unknown_agent")
+            else:
+                a = agents[aid]
+                a[0] += amount
+                out.append("OK %d" % a[0])
+
+        elif cmd == "SUBMIT":
+            if len(toks) != 4 or not valid_id(toks[1]) or not valid_id(toks[2]):
+                out.append("ERROR invalid")
+                continue
+            cost = parse_int(toks[3], 1, MAXV)
+            if cost is None:
+                out.append("ERROR invalid")
+                continue
+            rid = toks[1]
+            aid = toks[2]
+            if rid in requests:
+                out.append("DUPLICATE")
+                continue
+            if aid not in agents:
+                out.append("ERROR unknown_agent")
+                continue
+            a = agents[aid]
+            requests[rid] = [aid, 0, "DENIED"]
+            a[2] += 1
+            if cost > a[0]:
+                out.append("BUDGET_DENIED")
+            else:
+                a[0] -= cost
+                a[1] += cost
+                req = requests[rid]
+                req[1] = 1
+                req[2] = "APPROVED"
+                a[3] += 1
+                out.append("APPROVED %d %d" % (a[0], req[1]))
+
+        elif cmd == "RETRY":
+            if len(toks) != 3 or not valid_id(toks[1]):
+                out.append("ERROR invalid")
+                continue
+            cost = parse_int(toks[2], 1, MAXV)
+            if cost is None:
+                out.append("ERROR invalid")
+                continue
+            rid = toks[1]
+            if rid not in requests:
+                out.append("ERROR unknown_request")
+                continue
+            req = requests[rid]
+            if req[1] >= 3:
+                out.append("RETRY_LIMIT")
+                continue
+            aid = req[0]
+            a = agents[aid]
+            if cost > a[0]:
+                out.append("BUDGET_DENIED")
+                continue
+            a[0] -= cost
+            a[1] += cost
+            req[1] += 1
+            req[2] = "APPROVED"
+            a[3] += 1
+            out.append("APPROVED %d %d" % (a[0], req[1]))
+
+        else:  # STATUS
+            if len(toks) != 2 or not valid_id(toks[1]):
+                out.append("ERROR invalid")
+                continue
+            aid = toks[1]
+            if aid not in agents:
+                out.append("ERROR unknown_agent")
+            else:
+                a = agents[aid]
+                out.append("STATUS %d %d %d %d" % (a[0], a[1], a[3], a[2]))
+
+    sys.stdout.write("\n".join(out))
+    if out:
+        sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```

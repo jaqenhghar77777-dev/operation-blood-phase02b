@@ -1,0 +1,130 @@
+```<solution.py>
+import sys
+import re
+
+ID_PATTERN = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def is_valid_identifier(s: str) -> bool:
+    return bool(ID_PATTERN.fullmatch(s))
+
+
+def parse_positive_int(token: str, max_val: int = 1_000_000_000) -> int | None:
+    """Return the integer if it is a decimal digits string in [1..max_val], else None."""
+    if not token.isdigit():
+        return None
+    n = int(token)
+    if 1 <= n <= max_val:
+        return n
+    return None
+
+
+def main() -> int:
+    data = sys.stdin.read()
+    lines = data.splitlines()
+    out = []
+
+    # State
+    agents = {}       # agent_id -> {"remaining": int, "spent": int}
+    requests = {}     # request_id -> {"agent": str, "attempts": int}
+
+    for line in lines:
+        toks = line.strip().split()
+        if not toks:
+            continue
+
+        command = toks[0]
+
+        # Dispatch: unknown command takes precedence over everything else
+        if command not in ("INIT", "FUND", "SUBMIT", "RETRY", "STATUS"):
+            out.append("ERROR unknown_command")
+            continue
+
+        if command == "INIT":
+            if len(toks) != 3:
+                out.append("ERROR invalid")
+                continue
+            agent_id, budget_str = toks[1], toks[2]
+            if not is_valid_identifier(agent_id):
+                out.append("ERROR invalid")
+                continue
+            budget = parse_positive_int(budget_str, 1_000_000_000)
+            if budget is None:
+                out.append("ERROR invalid")
+                continue
+            if agent_id in agents:
+                out.append("ERROR agent_exists")
+                continue
+            agents[agent_id] = {"remaining": budget, "spent": 0}
+            out.append("OK")
+
+        elif command == "FUND":
+            if len(toks) != 3:
+                out.append("ERROR invalid")
+                continue
+            agent_id, amount_str = toks[1], toks[2]
+            if not is_valid_identifier(agent_id):
+                out.append("ERROR invalid")
+                continue
+            amount = parse_positive_int(amount_str, 1_000_000_000)
+            if amount is None:
+                out.append("ERROR invalid")
+                continue
+            if agent_id not in agents:
+                out.append("ERROR unknown_agent")
+                continue
+            agents[agent_id]["remaining"] += amount
+            out.append(f"OK {agents[agent_id]['remaining']}")
+
+        elif command == "SUBMIT":
+            if len(toks) != 4:
+                out.append("ERROR invalid")
+                continue
+            request_id, agent_id, cost_str = toks[1], toks[2], toks[3]
+            if not is_valid_identifier(request_id):
+                out.append("ERROR invalid")
+                continue
+            if not is_valid_identifier(agent_id):
+                out.append("ERROR invalid")
+                continue
+            cost = parse_positive_int(cost_str, 1_000_000_000)
+            if cost is None:
+                out.append("ERROR invalid")
+                continue
+            # Check DUPLICATE first (precedes agent check per spec)
+            if request_id in requests:
+                out.append("DUPLICATE")
+                continue
+            # Check agent known
+            if agent_id not in agents:
+                out.append("ERROR unknown_agent")
+                continue
+            # Create request record
+            requests[request_id] = {"agent": agent_id, "attempts": 0}
+            if cost > agents[agent_id]["remaining"]:
+                out.append("BUDGET_DENIED")
+                # attempts stays 0
+            else:
+                agents[agent_id]["remaining"] -= cost
+                agents[agent_id]["spent"] += cost
+                requests[request_id]["attempts"] = 1
+                out.append(f"APPROVED {agents[agent_id]['remaining']} 1")
+
+        elif command == "RETRY":
+            if len(toks) != 3:
+                out.append("ERROR invalid")
+                continue
+            request_id, cost_str = toks[1], toks[2]
+            if not is_valid_identifier(request_id):
+                out.append("ERROR invalid")
+                continue
+            cost = parse_positive_int(cost_str, 1_000_000_000)
+            if cost is None:
+                out.append("ERROR invalid")
+                continue
+            # Check request exists
+            if request_id not in requests:
+                out.append("ERROR unknown_request")
+                continue
+            # Check retry limit
+            if requests[request_id]["att

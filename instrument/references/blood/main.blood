@@ -1,0 +1,172 @@
+namespace solution
+
+fn valid_id(s: str) -> bool {
+    if s.len() == 0 { return false }
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+             (c >= 48 && c <= 57) || c == 95 || c == 46 || c == 45) {
+            return false
+        }
+    }
+    true
+}
+
+fn parse_pos(s: str) -> u64 {
+    if s.len() == 0 { return 0 }
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c < 48 || c > 57 { return 0 }
+    }
+    let v = std.num.parse_u64(s) ?? 0
+    if v == 0 || v > 1000000000 { 0 } else { v }
+}
+
+fn tokenize(line: str) -> Vec<str> {
+    let trimmed = line.trim()
+    let toks: Vec<str> = Vec.new()
+    if trimmed.len() == 0 { return toks }
+    let spaced = trimmed.replace("\t", " ")
+    for part in spaced.split(" ") {
+        if part.len() > 0 { toks.push(part.clone()) }
+    }
+    toks
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let data = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+        let lines = data.lines()
+
+        let remaining: Map<str, u64> = Map.new()
+        let spent: Map<str, u64> = Map.new()
+        let records: Map<str, u64> = Map.new()
+        let agent_attempts: Map<str, u64> = Map.new()
+        let req_agent: Map<str, str> = Map.new()
+        let req_attempts: Map<str, u64> = Map.new()
+        let out: Vec<str> = Vec.new()
+
+        for line in lines {
+            let toks = tokenize(line)
+            if toks.len() == 0 { continue }
+            let cmd = toks[0]
+            if cmd != "INIT" && cmd != "FUND" && cmd != "SUBMIT" &&
+               cmd != "RETRY" && cmd != "STATUS" {
+                out.push("ERROR unknown_command")
+                continue
+            }
+
+            let expected: u64 = if cmd == "INIT" || cmd == "FUND" || cmd == "RETRY" {
+                3
+            } else if cmd == "SUBMIT" {
+                4
+            } else {
+                2
+            }
+            if toks.len() != expected {
+                out.push("ERROR invalid")
+                continue
+            }
+
+            if cmd == "INIT" {
+                let aid = toks[1]
+                let budget = parse_pos(toks[2])
+                if !valid_id(aid) || budget == 0 {
+                    out.push("ERROR invalid")
+                } else if remaining.contains_str(aid) {
+                    out.push("ERROR agent_exists")
+                } else {
+                    remaining.insert(aid.clone(), budget)
+                    spent.insert(aid.clone(), 0)
+                    records.insert(aid.clone(), 0)
+                    agent_attempts.insert(aid.clone(), 0)
+                    out.push("OK")
+                }
+            } else if cmd == "FUND" {
+                let aid = toks[1]
+                let amount = parse_pos(toks[2])
+                if !valid_id(aid) || amount == 0 {
+                    out.push("ERROR invalid")
+                } else if !remaining.contains_str(aid) {
+                    out.push("ERROR unknown_agent")
+                } else {
+                    let new_rem = (remaining.get_str(aid) ?? 0) + amount
+                    remaining.insert(aid.clone(), new_rem)
+                    out.push("OK ${new_rem}")
+                }
+            } else if cmd == "SUBMIT" {
+                let rid = toks[1]
+                let aid = toks[2]
+                let cost = parse_pos(toks[3])
+                if !valid_id(rid) || !valid_id(aid) || cost == 0 {
+                    out.push("ERROR invalid")
+                } else if req_attempts.contains_str(rid) {
+                    out.push("DUPLICATE")
+                } else if !remaining.contains_str(aid) {
+                    out.push("ERROR unknown_agent")
+                } else {
+                    req_agent.insert(rid.clone(), aid.clone())
+                    req_attempts.insert(rid.clone(), 0)
+                    records.insert(aid.clone(), (records.get_str(aid) ?? 0) + 1)
+                    let cur = remaining.get_str(aid) ?? 0
+                    if cost > cur {
+                        out.push("BUDGET_DENIED")
+                    } else {
+                        let new_rem = cur - cost
+                        remaining.insert(aid.clone(), new_rem)
+                        spent.insert(aid.clone(), (spent.get_str(aid) ?? 0) + cost)
+                        req_attempts.insert(rid.clone(), 1)
+                        agent_attempts.insert(aid.clone(), (agent_attempts.get_str(aid) ?? 0) + 1)
+                        out.push("APPROVED ${new_rem} 1")
+                    }
+                }
+            } else if cmd == "RETRY" {
+                let rid = toks[1]
+                let cost = parse_pos(toks[2])
+                if !valid_id(rid) || cost == 0 {
+                    out.push("ERROR invalid")
+                } else if !req_attempts.contains_str(rid) {
+                    out.push("ERROR unknown_request")
+                } else {
+                    let att = req_attempts.get_str(rid) ?? 0
+                    if att >= 3 {
+                        out.push("RETRY_LIMIT")
+                    } else {
+                        let aid = req_agent.get_str(rid) ?? ""
+                        let cur = remaining.get_str(aid) ?? 0
+                        if cost > cur {
+                            out.push("BUDGET_DENIED")
+                        } else {
+                            let new_rem = cur - cost
+                            remaining.insert(aid.clone(), new_rem)
+                            spent.insert(aid.clone(), (spent.get_str(aid) ?? 0) + cost)
+                            let new_att = att + 1
+                            req_attempts.insert(rid.clone(), new_att)
+                            agent_attempts.insert(aid.clone(), (agent_attempts.get_str(aid) ?? 0) + 1)
+                            out.push("APPROVED ${new_rem} ${new_att}")
+                        }
+                    }
+                }
+            } else {
+                let aid = toks[1]
+                if !valid_id(aid) {
+                    out.push("ERROR invalid")
+                } else if !remaining.contains_str(aid) {
+                    out.push("ERROR unknown_agent")
+                } else {
+                    let rem = remaining.get_str(aid) ?? 0
+                    let sp = spent.get_str(aid) ?? 0
+                    let ta = agent_attempts.get_str(aid) ?? 0
+                    let rec = records.get_str(aid) ?? 0
+                    out.push("STATUS ${rem} ${sp} ${ta} ${rec}")
+                }
+            }
+        }
+
+        if out.len() > 0 {
+            let joined = std.text.join(out, "\n")
+            std.sys.Stdio.write_out(joined)?
+            std.sys.Stdio.write_out("\n")?
+        }
+    }
+}

@@ -1,0 +1,84 @@
+{
+  "phase": "operation-blood-001/phase02b",
+  "harness_version": "phase02b-instrument-1.0.0",
+  "spec_version": "1.0",
+  "spec_path": "specs/task_spec.md",
+  "status": "GATES_ONLY_PILOT_NOT_LAUNCHED",
+  "experimental_design": {
+    "languages": ["python", "rust", "blood"],
+    "models": ["flint-1.1"],
+    "repetitions": 1,
+    "sessions": 3,
+    "max_attempts_per_session": 3,
+    "max_inference_requests": 9
+  },
+  "pilot": {
+    "status": "NOT_LAUNCHED",
+    "model": "flint-1.1",
+    "task": "Agent Budget Governor (frozen task specification v1.0)",
+    "languages": ["python", "rust", "blood"],
+    "sessions": 3,
+    "repetitions": 1,
+    "max_attempts_per_session": 3,
+    "max_inference_requests": 9,
+    "rationale": "Flint 1.1 completed 9/12 recovered attempts with finish_reason=stop, versus Nemotron 0/15; one model keeps the repaired pilot minimal while testing all three language paths."
+  },
+  "models": {
+    "flint-1.1": {
+      "display_name": "Recursive: Flint 1.1 (free)",
+      "openrouter_id": "recursive/flint-v1.1:free",
+      "context_length": 262144,
+      "max_completion_tokens": 235929,
+      "max_tokens": 32768,
+      "request_timeout_seconds": 1200
+    },
+    "nemotron-3.5-lightning": {
+      "display_name": "NVIDIA: Nemotron 3.5 Lightning (free)",
+      "openrouter_id": "nvidia/nemotron-3.5-lightning:free",
+      "context_length": 1000000,
+      "max_completion_tokens": 65536,
+      "max_tokens": 65536,
+      "request_timeout_seconds": 1200
+    }
+  },
+  "languages": {
+    "python": {
+      "docs": "docs/python_reference.md",
+      "submission_files": ["solution.py"],
+      "compile_command": [],
+      "run_command": ["python3", "solution.py"],
+      "language_note": "Python 3 (runner python3, standard library only); write solution.py in /work; harness runs python3 solution.py."
+    },
+    "rust": {
+      "docs": "docs/rust_reference.md",
+      "submission_files": ["main.rs"],
+      "compile_command": ["rustc", "-O", "main.rs", "-o", "solution"],
+      "run_command": ["./solution"],
+      "language_note": "Rust 1.100.1 (rustc, standard library only); write main.rs in /work; harness compiles with rustc -O main.rs -o solution and runs ./solution."
+    },
+    "blood": {
+      "docs": "docs/blood_reference.md",
+      "submission_files": ["package.blood", "main.blood"],
+      "compile_command": ["/tools/blood/blood", "build", "solution.main", "-o", "solution"],
+      "compile_env": {
+        "BLOOD_CC": "/tools/blood/clang-gnu",
+        "BLOOD_CACHE_DIR": "/cache/blood",
+        "BLOOD_CACHE_MAX_GB": "1",
+        "BLOOD_DAEMON": "0"
+      },
+      "run_command": ["./solution"],
+      "language_note": "Blood v0.0.23 (standard library only); write package.blood with Package { name: \"solution\", version: \"0.1.0\", entry: \"solution.main\" } and main.blood starting with namespace solution and pub fn main; harness compiles with /tools/blood/blood build solution.main -o solution and runs ./solution."
+    }
+  },
+  "provider_request_guard": {
+    "allow_fallbacks": false,
+    "max_price": {"prompt": 0, "completion": 0}
+  },
+  "safety": {
+    "memory_guard_bytes": 1610612736,
+    "compile_timeout_seconds": 120,
+    "run_timeout_seconds": 15,
+    "persistent_daemon_allowed": false,
+    "sandbox": "docker: --interactive (-i) for explicit stdin delivery, --network none, --read-only rootfs, --cap-drop ALL, no-new-privileges, pids/memory/cpu limits, only workdir writable and tools read-only; hidden tests remain in parent process memory"
+  }
+}

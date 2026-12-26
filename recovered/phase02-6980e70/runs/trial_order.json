@@ -1,0 +1,116 @@
+{
+  "seed": 20261226,
+  "total_sessions": 12,
+  "max_attempts_per_session": 3,
+  "max_inference_requests": 36,
+  "trials": [
+    {
+      "session_id": "nemotron-3.5-lightning__rust__rep2",
+      "model": "nemotron-3.5-lightning",
+      "language": "rust",
+      "repetition": 2,
+      "max_attempts": 3,
+      "order": 1,
+      "trial_seed": 812523215
+    },
+    {
+      "session_id": "nemotron-3.5-lightning__blood__rep2",
+      "model": "nemotron-3.5-lightning",
+      "language": "blood",
+      "repetition": 2,
+      "max_attempts": 3,
+      "order": 2,
+      "trial_seed": 1892884053
+    },
+    {
+      "session_id": "flint-1.1__blood__rep2",
+      "model": "flint-1.1",
+      "language": "blood",
+      "repetition": 2,
+      "max_attempts": 3,
+      "order": 3,
+      "trial_seed": 1846315807
+    },
+    {
+      "session_id": "flint-1.1__python__rep1",
+      "model": "flint-1.1",
+      "language": "python",
+      "repetition": 1,
+      "max_attempts": 3,
+      "order": 4,
+      "trial_seed": 1899883782
+    },
+    {
+      "session_id": "flint-1.1__rust__rep2",
+      "model": "flint-1.1",
+      "language": "rust",
+      "repetition": 2,
+      "max_attempts": 3,
+      "order": 5,
+      "trial_seed": 1292897986
+    },
+    {
+      "session_id": "nemotron-3.5-lightning__python__rep2",
+      "model": "nemotron-3.5-lightning",
+      "language": "python",
+      "repetition": 2,
+      "max_attempts": 3,
+      "order": 6,
+      "trial_seed": 1956003049
+    },
+    {
+      "session_id": "nemotron-3.5-lightning__rust__rep1",
+      "model": "nemotron-3.5-lightning",
+      "language": "rust",
+      "repetition": 1,
+      "max_attempts": 3,
+      "order": 7,
+      "trial_seed": 1986017967
+    },
+    {
+      "session_id": "flint-1.1__blood__rep1",
+      "model": "flint-1.1",
+      "language": "blood",
+      "repetition": 1,
+      "max_attempts": 3,
+      "order": 8,
+      "trial_seed": 1678347641
+    },
+    {
+      "session_id": "nemotron-3.5-lightning__python__rep1",
+      "model": "nemotron-3.5-lightning",
+      "language": "python",
+      "repetition": 1,
+      "max_attempts": 3,
+      "order": 9,
+      "trial_seed": 2064283356
+    },
+    {
+      "session_id": "flint-1.1__python__rep2",
+      "model": "flint-1.1",
+      "language": "python",
+      "repetition": 2,
+      "max_attempts": 3,
+      "order": 10,
+      "trial_seed": 95701258
+    },
+    {
+      "session_id": "nemotron-3.5-lightning__blood__rep1",
+      "model": "nemotron-3.5-lightning",
+      "language": "blood",
+      "repetition": 1,
+      "max_attempts": 3,
+      "order": 11,
+      "trial_seed": 1288841119
+    },
+    {
+      "session_id": "flint-1.1__rust__rep1",
+      "model": "flint-1.1",
+      "language": "rust",
+      "repetition": 1,
+      "max_attempts": 3,
+      "order": 12,
+      "trial_seed": 992973391
+    }
+  ]
+}

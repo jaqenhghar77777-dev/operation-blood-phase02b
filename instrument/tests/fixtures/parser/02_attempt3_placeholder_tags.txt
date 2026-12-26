@@ -1,0 +1,47 @@
+``` 
+<package.blood>
+Package { name: "agent-governor" }
+</package.blood>
+<main.blood>
+pub fn main() -> u8 { provide { std.sys.Host } { 
+    let a = std.os.args()
+    let input = if a.len() > 0 { std.sys.Fs.read_text(a[0])? } else { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? }
+    let lines = std.text.lines(input)->Vec<str>
+    
+    let agents: Map<string, {remaining: i64, spent: i64}> = Map.new()
+    let init_budgets: Map<string, i64> = Map.new()
+    let requests: Map<string, {agent: string, attempts: u8, status: string}> = Map.new()
+    
+    let out: Vec<str> = Vec.new()
+    
+    for i: u64 = 0; i < lines.len(); i += 1 {
+        let line: str = lines[i]
+        let stripped: str = line.trim()->str
+        if stripped.is_empty() continue
+        
+        let tokens: Vec<str> = Vec.new()
+        for t: str in std.text.split(stripped, " ") {
+            if t != "" { Vec.push(t) }
+        }
+        if tokens.len == 0 continue
+        
+        let cmd: str = tokens[0]
+        if cmd != "INIT" && cmd != "FUND" && cmd != "SUBMIT" && cmd != "RETRY" && cmd != "STATUS" {
+            Vec.push("ERROR unknown_command"); continue
+        }
+        
+        var valid_cnt: bool
+        if cmd == "INIT" { valid_cnt = tokens.len == 3 }
+        else if cmd == "FUND" { valid_cnt = tokens.len == 3 }
+        else if cmd == "SUBMIT" { valid_cnt = tokens.len == 4 }
+        else if cmd == "RETRY" { valid_cnt = tokens.len == 3 }
+        else if cmd == "STATUS" { valid_cnt = tokens.len == 2 }
+        else { valid_cnt = false }
+        
+        if !valid_cnt { Vec.push("ERROR invalid"); continue }
+        
+        // validate identifiers: [A-Za-z0-9_.-]+
+        let id_ok: bool = true
+        let check_id = fn(s: str) -> bool {
+            if s.is_empty() { return false }
+            for j: u64 = 0;
