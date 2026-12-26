@@ -1,0 +1,191 @@
+name: Operation BLOOD Phase 02C Minimal Pilot
+
+# Manual-only launch of the Phase 02B-validated corrected instrument.
+# Pins the instrument at commit 04313173917b34ef8b205ca18ed20a85f24956f3.
+# Three sessions: Flint 1.1 free only, Python/Rust/Blood, max 3 attempts,
+# max 9 inference requests. No gate validation is repeated here.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phase02c-pilot:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    steps:
+      - name: Checkout validated instrument commit 0431317
+        uses: actions/checkout@v4
+        with:
+          ref: 04313173917b34ef8b205ca18ed20a85f24956f3
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify ARM64 runner and install sandbox/toolchain dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          echo "runner=$(uname -a)"
+          free -b || true
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld time ca-certificates curl xz-utils \
+            build-essential python3
+          echo "docker=$(docker --version)"
+          echo "clang=$(clang --version | head -1)"
+          echo "python=$(python3 --version)"
+
+      - name: Build Operation BLOOD Docker sandbox image
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          cat > "$tmp/Dockerfile" <<'DOCKERFILE'
+          FROM ubuntu:24.04
+          RUN apt-get update && apt-get install -y --no-install-recommends \
+              python3 gcc libc6-dev clang lld time ca-certificates && \
+              rm -rf /var/lib/apt/lists/*
+          DOCKERFILE
+          docker build --platform linux/arm64 -t phase02-sandbox:local "$tmp"
+          rm -rf "$tmp"
+          docker run --rm phase02-sandbox:local python3 --version
+
+      - name: Install Rust 1.100.1 into runner-local tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLS="$RUNNER_TEMP/tools"
+          mkdir -p "$TOOLS/rustup" "$TOOLS/cargo"
+          export RUSTUP_HOME="$TOOLS/rustup"
+          export CARGO_HOME="$TOOLS/cargo"
+          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o "$RUNNER_TEMP/rustup-init.sh"
+          sh "$RUNNER_TEMP/rustup-init.sh" -y --no-modify-path --profile minimal --default-toolchain 1.100.1
+          "$TOOLS/cargo/bin/rustc" --version
+
+      - name: Fetch verified Blood v0.0.23 ARM64 into runner-local tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLS="$RUNNER_TEMP/tools"
+          mkdir -p "$TOOLS/blood"
+          curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 420 \
+            -H 'User-Agent: aion-operation-blood-phase02c-ghrunner' \
+            -o "$RUNNER_TEMP/blood-0.0.23-linux-arm64.tar.gz" \
+            'https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-arm64.tar.gz'
+          echo 'd91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e  '"$RUNNER_TEMP/blood-0.0.23-linux-arm64.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/blood-0.0.23-linux-arm64.tar.gz" -C "$TOOLS/blood" --no-same-owner
+          echo '58787b4af1d1a2a8b778aaa78e596a35dfcaf8ba29c133a1e56e534521871297  '"$TOOLS/blood/blood" | sha256sum -c -
+          chmod +x "$TOOLS/blood/blood"
+          cat > "$TOOLS/blood/clang-gnu" <<'SH'
+          #!/bin/sh
+          exec /usr/bin/clang --target=aarch64-unknown-linux-gnu --sysroot=/ --gcc-toolchain=/usr "$@"
+          SH
+          chmod +x "$TOOLS/blood/clang-gnu"
+          "$TOOLS/blood/blood" --version
+
+      - name: Launch minimal corrected pilot (Flint 1.1 x 3 languages)
+        shell: bash
+        timeout-minutes: 290
+        env:
+          BLOOD_HIDDEN_CASES_B64: ${{ secrets.BLOOD_HIDDEN_CASES_B64 }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PHASE02B_TOOLS: ${{ runner.temp }}/tools
+          PHASE02C_OUT: ${{ github.workspace }}/out
+          GITHUB_SHA: 04313173917b34ef8b205ca18ed20a85f24956f3
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from instrument.harness import runner
+
+          HARNESS_COMMIT = "04313173917b34ef8b205ca18ed20a85f24956f3"
+          VERSION = (Path("instrument/VERSION").read_text().strip())
+          assert VERSION == "phase02b-instrument-1.0.0", VERSION
+          cfg = json.loads(Path("instrument/config.json").read_text())
+          order = json.loads(Path("instrument/runs/pilot_order.json").read_text())["trials"]
+          assert len(order) == 3, len(order)
+          assert {t["model"] for t in order} == {"flint-1.1"}, order
+          assert [t["language"] for t in order] == ["python", "rust", "blood"]
+          assert cfg["experimental_design"]["max_attempts_per_session"] == 3
+          assert cfg["experimental_design"]["max_inference_requests"] == 9
+          assert cfg["experimental_design"]["models"] == ["flint-1.1"]
+          assert cfg["models"]["flint-1.1"]["openrouter_id"].endswith(":free")
+          assert cfg["provider_request_guard"] == {
+              "allow_fallbacks": False,
+              "max_price": {"prompt": 0, "completion": 0},
+          }
+          assert cfg["safety"]["memory_guard_bytes"] == 1610612736
+
+          hidden_b64 = os.environ.pop("BLOOD_HIDDEN_CASES_B64", "")
+          assert hidden_b64, "BLOOD_HIDDEN_CASES_B64 secret missing"
+          hidden_raw = base64.b64decode(hidden_b64 + "=" * (-len(hidden_b64) % 4))
+          assert runner.sha256_bytes(hidden_raw) == runner.HIDDEN_SHA256
+          hidden_cases = json.loads(hidden_raw)["cases"]
+          public_cases = json.loads(Path("instrument/specs/public_cases.json").read_text())["cases"]
+          api_key = os.environ.pop("OPENROUTER_API_KEY", "")
+          assert api_key, "OPENROUTER_API_KEY secret missing"
+          out_root = Path(os.environ.get("PHASE02C_OUT", "out"))
+          out_root.mkdir(parents=True, exist_ok=True)
+          launch_meta = {
+              "phase": "operation-blood-001/phase02c",
+              "harness_version": VERSION,
+              "harness_commit": HARNESS_COMMIT,
+              "gate_run_id": "52018324744",
+              "gate_commit": HARNESS_COMMIT,
+              "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+              "workflow_ref": os.environ.get("GITHUB_WORKFLOW_REF"),
+              "started_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "model": "flint-1.1",
+              "openrouter_id": cfg["models"]["flint-1.1"]["openrouter_id"],
+              "languages": [t["language"] for t in order],
+              "sessions": len(order),
+              "max_attempts_per_session": 3,
+              "max_inference_requests": 9,
+              "max_tokens": cfg["models"]["flint-1.1"]["max_tokens"],
+              "request_timeout_seconds": cfg["models"]["flint-1.1"]["request_timeout_seconds"],
+              "provider_request_guard": cfg["provider_request_guard"],
+              "hidden_cases_sha256": runner.HIDDEN_SHA256,
+              "pilot_order_sha256": runner.sha256_bytes(Path("instrument/runs/pilot_order.json").read_bytes()),
+          }
+          runner.write_json(out_root / "pilot_launch.json", launch_meta)
+
+          results = runner.run_sessions(
+              order, cfg, public_cases, hidden_cases,
+              out_root=out_root, api_key=api_key, resume=True,
+              tools_dir=Path(os.environ["PHASE02B_TOOLS"]),
+              docker_image="phase02-sandbox:local",
+          )
+          runner.write_json(out_root / "pilot_completion.json", {
+              "completed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "harness_commit": HARNESS_COMMIT,
+              "sessions": len(results["sessions"]),
+              "inference_requests": results["meta"]["inference_requests"],
+              "total_cost_usd": results["meta"]["total_cost_usd"],
+              "session_stop_reasons": [
+                  {"session_id": s["session_id"], "stopped_reason": s["stopped_reason"],
+                   "attempts_used": s["attempts_used"], "final_correctness": s["final_correctness"]}
+                  for s in results["sessions"]
+              ],
+          })
+          print(json.dumps({
+              "sessions": len(results["sessions"]),
+              "inference_requests": results["meta"]["inference_requests"],
+              "total_cost_usd": results["meta"]["total_cost_usd"],
+          }, indent=2), flush=True)
+          PY
+
+      - name: Upload Phase 02C pilot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase02c-pilot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out
+          retention-days: 14
+          if-no-files-found: warn
