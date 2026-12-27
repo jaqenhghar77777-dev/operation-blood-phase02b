@@ -260,7 +260,7 @@ def evaluate_candidate(
         compile_rec = sandbox.sandbox_run(
             workdir=work, tools_dir=tools_dir, argv=lcfg["compile_command"],
             timeout=compile_timeout, extra_env=lcfg.get("compile_env"),
-            check_mem=True, mem_guard_bytes=mem_guard, docker_image=docker_image,
+            check_mem=True, mem_guard_bytes=mem_guard, image=docker_image,
         )
         compile_ok = (compile_rec["returncode"] == 0 and not compile_rec["timed_out"])
         if lang in ("rust", "blood"):
@@ -278,7 +278,7 @@ def evaluate_candidate(
             data = case["input"].encode("utf-8")
             rec = sandbox.sandbox_run(
                 workdir=work, tools_dir=tools_dir, argv=run_cmd,
-                stdin_data=data, timeout=run_timeout, docker_image=docker_image,
+                stdin_data=data, timeout=run_timeout, image=docker_image,
             )
             if rec["stdin_bytes"] != len(data) or rec["stdin_sha256"] != sha256_bytes(data):
                 raise RuntimeError("harness failed to hand case input to sandbox_run")
@@ -298,7 +298,7 @@ def evaluate_candidate(
             data = case["input"].encode("utf-8")
             rec = sandbox.sandbox_run(
                 workdir=work, tools_dir=tools_dir, argv=run_cmd,
-                stdin_data=data, timeout=run_timeout, docker_image=docker_image,
+                stdin_data=data, timeout=run_timeout, image=docker_image,
             )
             if rec["stdin_bytes"] != len(data) or rec["stdin_sha256"] != sha256_bytes(data):
                 raise RuntimeError("harness failed to hand hidden input to sandbox_run")
@@ -551,6 +551,8 @@ def run_sessions(
                 usage = classify_usage(doc.get("usage"))
                 api_rec = {
                     "latency_s": round(float(api_elapsed), 3),
+                    "latency_estimated": bool(http_meta.get("latency_estimated", False)),
+                    "latency_source": http_meta.get("latency_source", "client_timer"),
                     "http_status": http_meta.get("http_status"),
                     "response_id": doc.get("id"),
                     "response_model": doc.get("model"),

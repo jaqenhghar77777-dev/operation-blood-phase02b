@@ -1,0 +1,145 @@
+name: Operation BLOOD Phase 02C Targeted Recovery
+
+# Deterministic integration gates run before the resume step. The old response
+# is replayed from run 52019472086; only the remaining request budget can reach
+# OpenRouter. Flint 1.1 :free is enforced by instrument/harness/recovery.py.
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Original failed Phase 02C run whose successful response is recovered
+        required: true
+        default: "52019472086"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  targeted-recovery:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    steps:
+      - name: Checkout targeted recovery patch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify ARM64 runner and install dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld time ca-certificates curl xz-utils build-essential python3
+          docker --version
+          python3 --version
+
+      - name: Build Operation BLOOD Docker sandbox image
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          cat > "$tmp/Dockerfile" <<'DOCKERFILE'
+          FROM ubuntu:24.04
+          RUN apt-get update && apt-get install -y --no-install-recommends \
+              python3 gcc libc6-dev clang lld time ca-certificates && \
+              rm -rf /var/lib/apt/lists/*
+          DOCKERFILE
+          docker build --platform linux/arm64 -t phase02-sandbox:local "$tmp"
+          docker run --rm phase02-sandbox:local python3 --version
+          rm -rf "$tmp"
+
+      - name: Install Rust 1.100.1 into runner-local tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLS="$RUNNER_TEMP/tools"
+          mkdir -p "$TOOLS/rustup" "$TOOLS/cargo"
+          export RUSTUP_HOME="$TOOLS/rustup" CARGO_HOME="$TOOLS/cargo"
+          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o "$RUNNER_TEMP/rustup-init.sh"
+          sh "$RUNNER_TEMP/rustup-init.sh" -y --no-modify-path --profile minimal --default-toolchain 1.100.1
+          "$TOOLS/cargo/bin/rustc" --version
+
+      - name: Fetch verified Blood v0.0.23 ARM64 into runner-local tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLS="$RUNNER_TEMP/tools"
+          mkdir -p "$TOOLS/blood"
+          curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 420 \
+            -H 'User-Agent: aion-operation-blood-phase02c-recovery-ghrunner' \
+            -o "$RUNNER_TEMP/blood-0.0.23-linux-arm64.tar.gz" \
+            'https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-arm64.tar.gz'
+          echo 'd91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e  '"$RUNNER_TEMP/blood-0.0.23-linux-arm64.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/blood-0.0.23-linux-arm64.tar.gz" -C "$TOOLS/blood" --no-same-owner
+          echo '58787b4af1d1a2a8b778aaa78e596a35dfcaf8ba29c133a1e56e534521871297  '"$TOOLS/blood/blood" | sha256sum -c -
+          chmod +x "$TOOLS/blood/blood"
+          cat > "$TOOLS/blood/clang-gnu" <<'SH'
+          #!/bin/sh
+          exec /usr/bin/clang --target=aarch64-unknown-linux-gnu --sysroot=/ --gcc-toolchain=/usr "$@"
+          SH
+          chmod +x "$TOOLS/blood/clang-gnu"
+          "$TOOLS/blood/blood" --version
+
+      - name: Run targeted integration, response-replay, and checkpoint gates (no inference)
+        shell: bash
+        env:
+          PHASE02C_DOCKER_INTEGRATION: "1"
+          PHASE02B_TOOLS: ${{ runner.temp }}/tools
+        run: |
+          set -euo pipefail
+          python3 -m unittest \
+            instrument.tests.test_integration_evaluate \
+            instrument.tests.test_recovery \
+            instrument.tests.test_checkpoint_resume -v
+
+      - name: Retrieve immutable source artifact from the original failed run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
+          artifact="phase02c-pilot-${SOURCE_RUN_ID}-1"
+          gh run download "$SOURCE_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "$artifact" \
+            --dir "$RUNNER_TEMP/phase02c-original"
+          test -n "$(find "$RUNNER_TEMP/phase02c-original" -name pilot_launch.json -type f -print -quit)"
+
+      - name: Resume Phase 02C from the preserved Python response
+        shell: bash
+        timeout-minutes: 290
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BLOOD_HIDDEN_CASES_B64: ${{ secrets.BLOOD_HIDDEN_CASES_B64 }}
+          PHASE02B_TOOLS: ${{ runner.temp }}/tools
+          PHASE02C_OUT: ${{ github.workspace }}/out
+        run: |
+          set -euo pipefail
+          source_launch="$(find "$RUNNER_TEMP/phase02c-original" -name pilot_launch.json -type f -print -quit)"
+          source_dir="$(dirname "$source_launch")"
+          python3 instrument/run_recovery.py \
+            --source-artifact "$source_dir" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --expected-raw-sha256 a3802e97bde43fa18e866ccdbc35a1a72ab45cdc73cdb37db873a6383b997a55 \
+            --api-latency-upper-bound-s 319.0 \
+            --out "$PHASE02C_OUT" \
+            --tools "$PHASE02B_TOOLS"
+
+      - name: Upload targeted recovery evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase02c-recovery-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out
+          retention-days: 14
+          if-no-files-found: warn

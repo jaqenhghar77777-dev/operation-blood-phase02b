@@ -1,6 +1,6 @@
 {
   "phase": "operation-blood-001/phase02b",
-  "harness_version": "phase02b-instrument-1.0.0",
+  "harness_version": "phase02b-instrument-1.0.1",
   "spec_version": "1.0",
   "spec_path": "specs/task_spec.md",
   "status": "GATES_ONLY_PILOT_NOT_LAUNCHED",

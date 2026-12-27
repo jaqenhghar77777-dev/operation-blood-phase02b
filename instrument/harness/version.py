@@ -1,1 +1,1 @@
-HARNESS_VERSION = "phase02b-instrument-1.0.0"
+HARNESS_VERSION = "phase02b-instrument-1.0.1"
